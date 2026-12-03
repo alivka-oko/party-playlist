@@ -3,8 +3,8 @@ main = "worker.mjs"
 compatibility_date = "2026-01-01"
 [vars]
 ALLOWED_ORIGIN = "https://alivka-oko.github.io"
-YM_UID = ""
-YM_PLAYLIST_KIND = ""
+YM_UID = "256533634"
+YM_PLAYLIST_KIND = "1004"
 [[ratelimits]]
 name = "LOGIN_LIMIT"
 namespace_id = "80342101"
