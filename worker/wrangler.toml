@@ -1,0 +1,15 @@
+name = "party-playlist-api"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+[vars]
+ALLOWED_ORIGIN = "https://alivka-oko.github.io"
+YM_UID = ""
+YM_PLAYLIST_KIND = ""
+[[ratelimits]]
+name = "LOGIN_LIMIT"
+namespace_id = "80342101"
+simple = { limit = 5, period = 60 }
+[[ratelimits]]
+name = "API_LIMIT"
+namespace_id = "80342102"
+simple = { limit = 60, period = 60 }
