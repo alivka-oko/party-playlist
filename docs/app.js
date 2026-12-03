@@ -9,9 +9,22 @@ async function call(path,body){
   if(!r.ok){if(r.status===401&&token)logout();throw Error(r.status===404&&['/import','/add-many'].includes(path)?'Импорт пока не подключён. Попробуй позже.':d.error||'Не удалось выполнить запрос.');}
   return d;
 }
+
+const TRACK_GOAL=300;
+function renderGoal(count){
+  const known=Number.isInteger(count)&&count>=0;
+  $('goalCount').textContent=known?String(count):'—';
+  $('goalPercent').textContent=known?Math.min(100,Math.floor(count/TRACK_GOAL*100))+'%':'—';
+  $('goalCard').dataset.complete=String(known&&count>=TRACK_GOAL);
+  if(!known){$('goalProgress').removeAttribute('value');$('goalMessage').textContent='Загружаем общий плейлист…';return;}
+  $('goalProgress').value=Math.min(count,TRACK_GOAL);
+  const remaining=Math.max(0,TRACK_GOAL-count);
+  $('goalMessage').textContent=remaining?'До цели: '+remaining+(remaining%100>=11&&remaining%100<=14?' треков':remaining%10===1?' трек':remaining%10>=2&&remaining%10<=4?' трека':' треков'):'Цель достигнута! Можно добавлять ещё.';
+}
+
 function status(id,msg,kind='info'){$(id).textContent=msg;$(id).dataset.kind=kind;}
 function switchTab(tab){currentTab=tab;for(const t of ['search','import','party']){$('panel-'+t).hidden=t!==tab;document.querySelector('[data-tab='+t+']').setAttribute('aria-pressed',String(t===tab));}status('status','');if(tab==='party')load().catch(e=>status('status',e.message,'error'));}
-function logout(){token='';session++;searchVersion++;importVersion++;added.clear();results=[];imported=[];selected.clear();busy=false;visible=60;$('results').replaceChildren();$('tracks').replaceChildren();$('importTracks').replaceChildren();$('importContent').hidden=true;$('link').value='';$('query').value='';$('filter').value='';$('playlist').hidden=true;$('login').hidden=false;$('pin').value='';status('loginStatus','');status('status','');}
+function logout(){renderGoal(null);token='';session++;searchVersion++;importVersion++;added.clear();results=[];imported=[];selected.clear();busy=false;visible=60;$('results').replaceChildren();$('tracks').replaceChildren();$('importTracks').replaceChildren();$('importContent').hidden=true;$('link').value='';$('query').value='';$('filter').value='';$('playlist').hidden=true;$('login').hidden=false;$('pin').value='';status('loginStatus','');status('status','');}
 function row(t,mode){
   const item=document.createElement('div');item.className='track';
   const cover=document.createElement('div');cover.className='cover';
@@ -27,7 +40,7 @@ function updateSelection(){for(const id of added)selected.delete(id);$('selected
 function renderImport(){const f=filtered();$('importTracks').replaceChildren(...f.slice(0,visible).map(t=>row(t,'import')));if(!f.length){const p=document.createElement('p');p.textContent='Ничего не найдено.';$('importTracks').append(p);}$('more').hidden=f.length<=visible;updateSelection();}
 function renderResults(){$('results').replaceChildren(...results.map(t=>row(t,'search')));}
 function redraw(){renderResults();if(!$('importContent').hidden)renderImport();}
-async function load(){const s=session,d=await call('/playlist');if(s!==session)return;added=new Set(d.tracks.map(t=>t.id));$('tracks').replaceChildren(...d.tracks.map(t=>row(t,'party')));$('summary').textContent=d.title+' · треков: '+d.tracks.length;$('count').textContent=d.tracks.length;if(!d.tracks.length){const p=document.createElement('p');p.textContent='Пока ни одного трека.';$('tracks').append(p);}redraw();}
+async function load(){const s=session,d=await call('/playlist');if(s!==session)return;added=new Set(d.tracks.map(t=>t.id));$('tracks').replaceChildren(...d.tracks.map(t=>row(t,'party')));$('summary').textContent=d.title+' · треков: '+d.tracks.length;$('count').textContent=d.tracks.length;renderGoal(d.tracks.length);if(!d.tracks.length){const p=document.createElement('p');p.textContent='Пока ни одного трека.';$('tracks').append(p);}redraw();}
 async function addOne(t){if(busy)return;const s=session;busy=true;redraw();status('status','Добавляем…','loading');try{const d=await call('/add',{id:t.id,albumId:t.albumId});if(s!==session)return;added.add(t.id);status('status',d.duplicate?'Уже в плейлисте.':'В плейлисте!');try{await load()}catch{if(s===session)status('status','Трек добавлен. Обнови общий список вручную.');}}catch(e){if(s===session)status('status',e.message,'error');}finally{if(s===session){busy=false;redraw();}}}
 $('loginForm').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;status('loginStatus','Проверяем код…','loading');try{const d=await call('/login',{password:$('pin').value});token=d.token;session++;$('pin').value='';$('login').hidden=true;$('playlist').hidden=false;switchTab('search');try{await load()}catch(err){status('status',err.message,'error');}}catch(err){status('loginStatus',err.message,'error');}finally{b.disabled=false;}};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
@@ -37,4 +50,5 @@ $('filter').oninput=()=>{visible=60;renderImport();};$('more').onclick=()=>{visi
 $('selectVisible').onclick=()=>{if(busy)return;for(const t of filtered().slice(0,visible))if(!added.has(t.id))selected.add(t.id);renderImport();};
 $('clearSelected').onclick=()=>{if(busy)return;selected.clear();renderImport();};
 $('addSelected').onclick=async()=>{if(busy||!selected.size)return;const s=session;const chosen=imported.filter(t=>selected.has(t.id)&&!added.has(t.id));let n=0,dup=0;busy=true;redraw();$('importForm').querySelector('button').disabled=true;try{for(let i=0;i<chosen.length;i+=30){status('status','Добавляем: '+(n+dup)+' из '+chosen.length+'…','loading');const d=await call('/add-many',{tracks:chosen.slice(i,i+30).map(t=>({id:t.id,albumId:t.albumId}))});if(s!==session)return;for(const id of [...d.added,...d.duplicates]){added.add(id);selected.delete(id);}n+=d.added.length;dup+=d.duplicates.length;redraw();}status('status','В плейлисте! Добавлено: '+n+(dup?' · уже были: '+dup:''));}catch(e){if(s===session)status('status','Добавлено: '+n+'. '+e.message,'error');}finally{if(s===session){busy=false;$('importForm').querySelector('button').disabled=false;redraw();try{await load()}catch{}}}};
+$('goalRefresh').onclick=async()=>{const b=$('goalRefresh');b.disabled=true;try{await load();status('status','Прогресс обновлён.');}catch(e){if(token)status('status',e.message,'error');}finally{b.disabled=false;}};
 $('refresh').onclick=async()=>{try{await load();status('status','Список обновлён.')}catch(e){status('status',e.message,'error');}};$('logout').onclick=logout;
